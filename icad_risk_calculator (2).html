@@ -1,0 +1,127 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICAD Risk Quick Calculator</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: inline-block; width: 200px; }
+        input, select { width: 150px; }
+        .result { margin-top: 20px; font-weight: bold; }
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        button { padding: 10px 20px; background-color: #4CAF50; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #45a049; }
+    </style>
+</head>
+<body>
+    <h1>ICAD Risk Quick Calculator (MYRIAD Post-hoc)</h1>
+    <div class="form-group">
+        <label>Age (years):</label>
+        <input type="number" id="age" min="0" required>
+    </div>
+    <div class="form-group">
+        <label>Distal MCA (M1) flow (mL/min):</label>
+        <input type="number" id="mca" min="0" required>
+    </div>
+    <div class="form-group">
+        <label>ACA A2 flow (mL/min):</label>
+        <input type="number" id="aca" min="0" required>
+    </div>
+    <div class="form-group">
+        <label>PCA P2 flow (mL/min):</label>
+        <input type="number" id="pca" min="0" required>
+    </div>
+    <div class="form-group">
+        <label>Borderzone infarct present?</label>
+        <select id="borderzone">
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+        </select>
+    </div>
+    <button onclick="calculateRisk()">Calculate</button>
+    <div class="result" id="result"></div>
+    <table>
+        <tr><th>Age Group</th><th>MCA Low Flow Cutoff</th><th>Hemispheric Low Flow Cutoff</th></tr>
+        <tr><td>≤ 60 years</td><td>≤135 mL/min</td><td>≤270–280 mL/min</td></tr>
+        <tr><td>> 60 years</td><td>≤125 mL/min</td><td>≤250–260 mL/min</td></tr>
+    </table>
+
+    <script>
+        function calculateRisk() {
+            const age = parseFloat(document.getElementById('age').value);
+            const mca = parseFloat(document.getElementById('mca').value);
+            const aca = parseFloat(document.getElementById('aca').value);
+            const pca = parseFloat(document.getElementById('pca').value);
+            const borderzone = document.getElementById('borderzone').value;
+            const hemisphericFlow = mca + aca + pca;
+
+            let mcaCutoff = age <= 60 ? 135 : 125;
+            let hemisphericCutoff = age <= 60 ? 280 : 260;
+            let risk = 'Lower risk (~4–6% recurrence)';
+            let recurrenceRate = '4–6%';
+
+            if (mca <= mcaCutoff || hemisphericFlow <= hemisphericCutoff) {
+                risk = 'High risk (~21% recurrence)';
+                recurrenceRate = '21%';
+            }
+            if (borderzone === 'yes') {
+                risk = 'High risk (~29% recurrence)';
+                recurrenceRate = '29%';
+            }
+
+            const recommendation = risk.includes('High risk') 
+                ? 'Treat as HIGH RISK: closer surveillance, aggressive risk factor management, consider trial enrollment.'
+                : 'Continue standard monitoring.';
+
+            document.getElementById('result').innerHTML = `
+                Hemispheric Flow: ${hemisphericFlow.toFixed(2)} mL/min<br>
+                Risk: ${risk}<br>
+                Recommendation: ${recommendation}
+            `;
+        }
+    </script>
+</body>
+</html>
